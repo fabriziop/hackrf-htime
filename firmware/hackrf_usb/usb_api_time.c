@@ -258,3 +258,47 @@ usb_request_status_t usb_vendor_request_time_set_seconds_next_pps(
 
 	return USB_REQUEST_STATUS_OK;
 }
+
+usb_request_status_t usb_vendor_request_time_get_ticks_now(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage)
+{
+	if (stage == USB_TRANSFER_STAGE_SETUP) {
+		uint32_t ticks = timer_get_counter(TIMER3);
+		usb_transfer_schedule_block(
+			endpoint->in,
+			(uint8_t*) &ticks,
+			sizeof(ticks),
+			NULL,
+			NULL);
+		usb_transfer_schedule_ack(endpoint->out);
+	}
+
+	return USB_REQUEST_STATUS_OK;
+}
+
+usb_request_status_t usb_vendor_request_time_set_ticks_now(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage)
+{
+	static uint32_t ticks = 0;
+
+	if (stage == USB_TRANSFER_STAGE_SETUP) {
+		usb_transfer_schedule_block(
+			endpoint->out,
+			(uint8_t*) &ticks,
+			sizeof(ticks),
+			NULL,
+			NULL);
+		return USB_REQUEST_STATUS_OK;
+	}
+
+	if (stage == USB_TRANSFER_STAGE_DATA) {
+		timer_disable_counter(TIMER3);
+		timer_set_counter(TIMER3, ticks);
+		timer_enable_counter(TIMER3);
+		usb_transfer_schedule_ack(endpoint->in);
+	}
+
+	return USB_REQUEST_STATUS_OK;
+}

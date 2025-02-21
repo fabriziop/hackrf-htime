@@ -128,6 +128,8 @@ typedef enum {
 	HACKRF_VENDOR_REQUEST_TIME_GET_SECONDS_NOW = 66,
 	HACKRF_VENDOR_REQUEST_TIME_SET_SECONDS_NOW = 67,
 	HACKRF_VENDOR_REQUEST_TIME_SET_SECONDS_NEXT_PPS = 68,
+	HACKRF_VENDOR_REQUEST_TIME_GET_TICKS_NOW = 69,
+	HACKRF_VENDOR_REQUEST_TIME_SET_TICKS_NOW = 70,
 } hackrf_vendor_request;
 
 #define USB_CONFIG_STANDARD 0x1
@@ -3567,6 +3569,57 @@ int ADDCALL hackrf_time_set_seconds_next_pps(
 		DEFAULT_REQUEST_TIMEOUT);
 
 	if (result < (int) sizeof(seconds_le)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_get_ticks_now(hackrf_device* device, uint32_t* ticks)
+{
+	USB_API_REQUIRED(device, 0x0109);
+
+	uint32_t ticks_le = 0;
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_GET_TICKS_NOW,
+		0,
+		0,
+		(uint8_t*) &ticks_le,
+		sizeof(ticks_le),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(ticks_le)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	*ticks = FROM_LE32(ticks_le);
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_set_ticks_now(
+	hackrf_device* device,
+	const uint32_t ticks)
+{
+	USB_API_REQUIRED(device, 0x0109);
+
+	const uint32_t ticks_le = TO_LE(ticks);
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_SET_TICKS_NOW,
+		0,
+		0,
+		(uint8_t*) &ticks_le,
+		sizeof(ticks_le),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(ticks_le)) {
 		last_libusb_error = result;
 		return HACKRF_ERROR_LIBUSB;
 	}
