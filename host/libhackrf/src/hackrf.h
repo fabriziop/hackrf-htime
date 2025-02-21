@@ -2360,6 +2360,14 @@ extern ADDAPI int ADDCALL hackrf_time_set_ticks_now(
 	hackrf_device* device,
 	uint32_t ticks);
 
+extern ADDAPI int ADDCALL hackrf_time_set_clk_freq(
+	hackrf_device* device,
+	double clk_freq);
+
+extern ADDAPI int ADDCALL hackrf_time_set_mcu_clk_sync(
+	hackrf_device* device,
+	uint8_t value);
+
 /**
  * Select signal for HackRF Pro SMA connector P1.
  */

@@ -21,8 +21,15 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
+#include <math.h>
 
+#include <clock_gen.h>
+#include <cpu_clock.h>
+#include <platform_detect.h>
+#include <si5351c.h>
 #include <libopencm3/lpc43xx/creg.h>
+#include <libopencm3/lpc43xx/cgu.h>
 #include <libopencm3/lpc43xx/m4/nvic.h>
 #include <libopencm3/lpc43xx/timer.h>
 
@@ -38,6 +45,24 @@ uint32_t new_divisor;
 uint32_t one_pps_divisor;
 uint32_t current_divisor;
 uint32_t new_trig_delay;
+
+static void si5351c_set_freq(
+	si5351c_driver_t* const drv,
+	uint8_t msn,
+	double vco,
+	double freq,
+	uint8_t rdiv)
+{
+	double intpart;
+	double fracpart = modf(vco / freq, &intpart);
+	uint32_t c = 1024 * 1024 - 1;
+	uint32_t b = (uint32_t) llround(fracpart * c);
+	uint32_t p1 = (uint32_t) (128 * intpart + floor(128.0 * b / c) - 512);
+	uint32_t p2 = (uint32_t) (128 * b - c * floor(128.0 * b / c));
+	uint32_t p3 = c;
+
+	si5351c_configure_multisynth(drv, msn, p1, p2, p3, rdiv);
+}
 
 void time_timer_init(void)
 {
@@ -297,6 +322,71 @@ usb_request_status_t usb_vendor_request_time_set_ticks_now(
 		timer_disable_counter(TIMER3);
 		timer_set_counter(TIMER3, ticks);
 		timer_enable_counter(TIMER3);
+		usb_transfer_schedule_ack(endpoint->in);
+	}
+
+	return USB_REQUEST_STATUS_OK;
+}
+
+usb_request_status_t usb_vendor_request_time_set_clk_freq(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage)
+{
+	static double freq = 0;
+	static bool alternate = false;
+
+	if (stage == USB_TRANSFER_STAGE_SETUP) {
+		usb_transfer_schedule_block(
+			endpoint->out,
+			(uint8_t*) &freq,
+			sizeof(freq),
+			NULL,
+			NULL);
+		return USB_REQUEST_STATUS_OK;
+	}
+
+	if (stage == USB_TRANSFER_STAGE_DATA) {
+#ifdef IS_H1_R9
+		if (IS_H1_R9) {
+			if (alternate) {
+				si5351c_set_freq(&si5351c, 1, 800e6, freq * 2, 0);
+				si5351c_set_freq(&si5351c, 2, 800e6, freq, 0);
+			} else {
+				si5351c_set_freq(&si5351c, 2, 800e6, freq, 0);
+				si5351c_set_freq(&si5351c, 1, 800e6, freq * 2, 0);
+			}
+			alternate = !alternate;
+		}
+#endif
+#ifdef IS_NOT_H1_R9
+		if (IS_NOT_H1_R9) {
+			si5351c_set_freq(&si5351c, 0, 800e6, freq * 2, 1);
+		}
+#endif
+		usb_transfer_schedule_ack(endpoint->in);
+	}
+
+	return USB_REQUEST_STATUS_OK;
+}
+
+usb_request_status_t usb_vendor_request_time_set_mcu_clk_sync(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage)
+{
+	if (stage == USB_TRANSFER_STAGE_SETUP) {
+#ifdef IS_NOT_PRALINE
+		if (IS_NOT_PRALINE) {
+			if (endpoint->setup.value) {
+				si5351c_mcu_clkin_enable(&si5351c, true);
+				si5351c_mcu_clk_sync(&si5351c, true);
+				cpu_clock_init(CGU_SRC_GP_CLKIN, 20);
+			} else {
+				cpu_clock_init(CGU_SRC_XTAL, 17);
+				si5351c_mcu_clk_sync(&si5351c, false);
+				si5351c_mcu_clkin_enable(&si5351c, false);
+			}
+		}
+#endif
 		usb_transfer_schedule_ack(endpoint->in);
 	}
 
