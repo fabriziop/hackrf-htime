@@ -45,6 +45,8 @@ si5351c_driver_t si5351c = {
 	.i2c_address = 0x60,
 };
 
+static bool mcu_clk_sync = false;
+
 /* write to single register */
 void si5351c_write_single(si5351c_driver_t* const drv, uint8_t reg, uint8_t val)
 {
@@ -346,6 +348,41 @@ static void si5351c_clkout_ms_enable(si5351c_driver_t* const drv, bool enable)
 	si5351c_enable_clock_outputs(drv);
 }
 
+static void si5351c_configure_mcu_clkin_ms(
+	si5351c_driver_t* const drv,
+	bool synchronized)
+{
+	if (synchronized) {
+		drv->clk[drv->mcu_clkin_id].mode = SI5351C_MODE_INT;
+		drv->clk[drv->mcu_clkin_id].source = SI5351C_SRC_MULTISYNTH_0_4;
+		si5351c_configure_multisynth(
+			drv,
+			drv->mcu_clkin_id,
+			80 * 128 - 512,
+			0,
+			0,
+			1);
+		return;
+	}
+
+	drv->clk[drv->mcu_clkin_id].source = SI5351C_SRC_MULTISYNTH_SELF;
+	if (drv->mcu_clkin_id >= 6) {
+		// MCU_CLKIN on CLK6 or CLK7, integer only MS.
+		drv->clk[drv->mcu_clkin_id].mode = SI5351C_MODE_INT;
+		si5351c_configure_multisynth(drv, drv->mcu_clkin_id, 20, 0, 0, 0);
+	} else {
+		// MCU_CLKIN on CLK0 to CLK5, fractional-capable MS.
+		drv->clk[drv->mcu_clkin_id].mode = SI5351C_MODE_FRAC;
+		si5351c_configure_multisynth(
+			drv,
+			drv->mcu_clkin_id,
+			20 * 128 - 512,
+			0,
+			1,
+			0);
+	}
+}
+
 void si5351c_clkout_enable(si5351c_driver_t* const drv, bool enable)
 {
 #ifdef IS_H1_R9
@@ -388,26 +425,35 @@ void si5351c_mcu_clkin_enable(si5351c_driver_t* const drv, bool enable)
 	if (IS_NOT_H1_R9) {
 		drv->clk[drv->mcu_clkin_id].output_enable = enable;
 		drv->clk[drv->mcu_clkin_id].power_down = !enable;
-
-		/* Configure clock to 40MHz */
-		if (drv->mcu_clkin_id >= 6) {
-			// MCU_CLKIN on CLK6 or CLK7, integer only MS.
-			si5351c_configure_multisynth(drv, drv->mcu_clkin_id, 20, 0, 0, 0);
-		} else {
-			// MCU_CLKIN on CLK0 to CLK5, fractional-capable MS.
-			si5351c_configure_multisynth(
-				drv,
-				drv->mcu_clkin_id,
-				20 * 128 - 512,
-				0,
-				1,
-				0);
+		bool sync = false;
+#ifdef IS_NOT_PRALINE
+		if (IS_NOT_PRALINE) {
+			sync = mcu_clk_sync;
 		}
+#endif
+		si5351c_configure_mcu_clkin_ms(drv, sync);
 
 		si5351c_configure_clock_control(drv);
 		si5351c_enable_clock_outputs(drv);
 	}
 #endif
+}
+
+void si5351c_mcu_clk_sync(si5351c_driver_t* const drv, bool enable)
+{
+#if defined(IS_NOT_H1_R9) && defined(IS_NOT_PRALINE)
+	if (IS_NOT_H1_R9 && IS_NOT_PRALINE) {
+		mcu_clk_sync = enable;
+		if (drv->clk[drv->mcu_clkin_id].output_enable) {
+			si5351c_configure_mcu_clkin_ms(drv, mcu_clk_sync);
+			si5351c_configure_clock_control(drv);
+			si5351c_enable_clock_outputs(drv);
+		}
+		return;
+	}
+#endif
+	(void) drv;
+	(void) enable;
 }
 
 void si5351c_init(si5351c_driver_t* const drv)
