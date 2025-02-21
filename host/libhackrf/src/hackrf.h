@@ -2340,6 +2340,18 @@ extern ADDAPI int ADDCALL hackrf_time_set_trig_delay_next_pps(
 	hackrf_device* device,
 	uint32_t trig_delay);
 
+extern ADDAPI int ADDCALL hackrf_time_get_seconds_now(
+	hackrf_device* device,
+	int64_t* seconds);
+
+extern ADDAPI int ADDCALL hackrf_time_set_seconds_now(
+	hackrf_device* device,
+	int64_t seconds);
+
+extern ADDAPI int ADDCALL hackrf_time_set_seconds_next_pps(
+	hackrf_device* device,
+	int64_t seconds);
+
 /**
  * Select signal for HackRF Pro SMA connector P1.
  */

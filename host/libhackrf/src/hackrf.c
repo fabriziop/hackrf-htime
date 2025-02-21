@@ -125,6 +125,9 @@ typedef enum {
 	HACKRF_VENDOR_REQUEST_TIME_SET_DIVISOR_NEXT_PPS = 63,
 	HACKRF_VENDOR_REQUEST_TIME_SET_DIVISOR_ONE_PPS = 64,
 	HACKRF_VENDOR_REQUEST_TIME_SET_TRIG_DELAY_NEXT_PPS = 65,
+	HACKRF_VENDOR_REQUEST_TIME_GET_SECONDS_NOW = 66,
+	HACKRF_VENDOR_REQUEST_TIME_SET_SECONDS_NOW = 67,
+	HACKRF_VENDOR_REQUEST_TIME_SET_SECONDS_NEXT_PPS = 68,
 } hackrf_vendor_request;
 
 #define USB_CONFIG_STANDARD 0x1
@@ -3487,6 +3490,83 @@ int ADDCALL hackrf_time_set_trig_delay_next_pps(
 		DEFAULT_REQUEST_TIMEOUT);
 
 	if (result < (int) sizeof(trig_delay_le)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_get_seconds_now(hackrf_device* device, int64_t* seconds)
+{
+	USB_API_REQUIRED(device, 0x0109);
+
+	int64_t seconds_le = 0;
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_GET_SECONDS_NOW,
+		0,
+		0,
+		(uint8_t*) &seconds_le,
+		sizeof(seconds_le),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(seconds_le)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	*seconds = FROM_LE64(seconds_le);
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_set_seconds_now(
+	hackrf_device* device,
+	const int64_t seconds)
+{
+	USB_API_REQUIRED(device, 0x0109);
+
+	const int64_t seconds_le = TO_LE64(seconds);
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_SET_SECONDS_NOW,
+		0,
+		0,
+		(uint8_t*) &seconds_le,
+		sizeof(seconds_le),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(seconds_le)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_set_seconds_next_pps(
+	hackrf_device* device,
+	const int64_t seconds)
+{
+	USB_API_REQUIRED(device, 0x0109);
+
+	const int64_t seconds_le = TO_LE64(seconds);
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_SET_SECONDS_NEXT_PPS,
+		0,
+		0,
+		(uint8_t*) &seconds_le,
+		sizeof(seconds_le),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(seconds_le)) {
 		last_libusb_error = result;
 		return HACKRF_ERROR_LIBUSB;
 	}
