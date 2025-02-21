@@ -35,4 +35,8 @@ usb_request_status_t usb_vendor_request_time_set_divisor_one_pps(
 	usb_endpoint_t* const endpoint,
 	const usb_transfer_stage_t stage);
 
+usb_request_status_t usb_vendor_request_time_set_trig_delay_next_pps(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage);
+
 #endif // __USB_API_TIME_H__

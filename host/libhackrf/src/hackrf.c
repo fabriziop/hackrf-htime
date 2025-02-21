@@ -124,6 +124,7 @@ typedef enum {
 	HACKRF_VENDOR_REQUEST_READ_TEMPERATURE = 62,
 	HACKRF_VENDOR_REQUEST_TIME_SET_DIVISOR_NEXT_PPS = 63,
 	HACKRF_VENDOR_REQUEST_TIME_SET_DIVISOR_ONE_PPS = 64,
+	HACKRF_VENDOR_REQUEST_TIME_SET_TRIG_DELAY_NEXT_PPS = 65,
 } hackrf_vendor_request;
 
 #define USB_CONFIG_STANDARD 0x1
@@ -3460,6 +3461,32 @@ int ADDCALL hackrf_time_set_divisor_one_pps(
 		DEFAULT_REQUEST_TIMEOUT);
 
 	if (result < (int) sizeof(divisor_le)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_set_trig_delay_next_pps(
+	hackrf_device* device,
+	const uint32_t trig_delay)
+{
+	USB_API_REQUIRED(device, 0x0109);
+
+	const uint32_t trig_delay_le = TO_LE(trig_delay);
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_SET_TRIG_DELAY_NEXT_PPS,
+		0,
+		0,
+		(uint8_t*) &trig_delay_le,
+		sizeof(trig_delay_le),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(trig_delay_le)) {
 		last_libusb_error = result;
 		return HACKRF_ERROR_LIBUSB;
 	}
