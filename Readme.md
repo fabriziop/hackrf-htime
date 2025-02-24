@@ -1,27 +1,32 @@
-# HackRF
+# HTime
 
-This repository contains hardware designs and software for HackRF,
-a low cost, open source Software Defined Radio platform.
+HTime is a firmware extension for the HackRF One, the open-hardware/open-source
+SDR by [Great Scott Gadgets](https://www.greatscottgadgets.com/hackrf/one/).
+HTime provides the HackRF SDR with the
+capability to perform timed commands and a precise phase synchronization
+of internal clocks (sampling, MCU, output) for the best timing performance.
 
-![HackRF One](https://raw.github.com/mossmann/hackrf/master/docs/images/HackRF-One-fd0-0009.jpeg)
+## Features
 
-(photo by fd0 from https://github.com/fd0/hackrf-one-pictures)
+* Unix-like time scale, with a resolution of 5 ns
+* RX/TX sampling synchronized with the time scale
+* Fine time scale/frequency adjust for synchronization with remote reference radio signals with a resolution of about 0.25 Hz @ 10 MHz
+* No external hardware required
+* Host time tool for access to time extension API
 
-principal author: Michael Ossmann <mike@ossmann.com>
+## Documentation
 
-Information on HackRF and purchasing HackRF: https://greatscottgadgets.com/hackrf/
+HTime documentation HTML pages are on
+[Read the Docs](https://htime.readthedocs.io/en/latest).
 
---------------------
+All other documentation about the HackRF can be found
+[here](https://hackrf.readthedocs.io/en/latest/).
 
-# Documentation
+## License
 
-Documentation for HackRF can be viewed on [Read the Docs](https://hackrf.readthedocs.io/en/latest/). The raw documentation files for HackRF are in the [docs folder](https://github.com/mossmann/hackrf/tree/master/docs) in this repository and can be built locally by installing [Sphinx Docs](https://www.sphinx-doc.org/en/master/usage/installation.html) and running `make html`. Documentation changes can be submitted through pull request and suggestions can be made as GitHub issues. 
+HTime © 2025 documentation by Fabrizio Pollastri is licensed under CC BY-SA 4.0 
 
-To create a PDF of the HackRF documentation from the HackRF repository while on Ubuntu:
-* run `sudo apt install latexmk texlive-latex-extra`
-* navigate to hackrf/docs on command line
-* run the command `make latex`
-* run the command `make latexpdf`
+HTime © 2025 software by Fabrizio Pollastri is licensed under GNU GPL v2.0
 
 --------------------
 
