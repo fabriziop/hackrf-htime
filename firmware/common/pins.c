@@ -254,14 +254,14 @@ void pins_setup(void)
 	/* Configure external clock in */
 	scu_pinmux(scu->PINMUX_GP_CLKIN, SCU_CLK_IN | SCU_CONF_FUNCTION1);
 
-	/* Route PPS/sampling outputs on P2_4/P2_3 when expansion pins are unused. */
+	/* Route PPS1/sampling outputs on P2_3/P2_4 when expansion pins are unused. */
 #ifdef IS_EXPANSION_COMPATIBLE
 	if (!IS_EXPANSION_COMPATIBLE) {
-		scu_pinmux(scu->PINMUX_PP_LCD_RDX, SCU_GPIO_PDN | SCU_CONF_FUNCTION6);
 		scu_pinmux(scu->PINMUX_PP_LCD_TE, SCU_GPIO_PDN | SCU_CONF_FUNCTION6);
+		scu_pinmux(scu->PINMUX_PP_LCD_RDX, SCU_GPIO_PDN | SCU_CONF_FUNCTION6);
 	}
 #else
-	scu_pinmux(scu->PINMUX_PP_LCD_RDX, SCU_GPIO_PDN | SCU_CONF_FUNCTION6);
 	scu_pinmux(scu->PINMUX_PP_LCD_TE, SCU_GPIO_PDN | SCU_CONF_FUNCTION6);
+	scu_pinmux(scu->PINMUX_PP_LCD_RDX, SCU_GPIO_PDN | SCU_CONF_FUNCTION6);
 #endif
 }
