@@ -430,6 +430,7 @@ usb_request_status_t usb_vendor_request_time_set_mcu_clk_sync(
 #ifdef IS_NOT_PRALINE
 		if (IS_NOT_PRALINE) {
 			if (endpoint->setup.value) {
+				activate_best_clock_source();
 				si5351c_mcu_clkin_enable(&si5351c, true);
 				si5351c_mcu_clk_sync(&si5351c, true);
 				cpu_clock_init(CGU_SRC_GP_CLKIN, 20);
