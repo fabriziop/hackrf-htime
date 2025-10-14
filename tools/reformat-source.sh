@@ -2,8 +2,9 @@
 
 REQUIRED_VERSION=14
 
-VERSION=`clang-format --version | grep -o 'version [^ ]' | cut -d ' ' -f 2 | cut -d '.' -f 1`
-if [ "$VERSION" -eq "$REQUIRED_VERSION" ]; then
+VERSION=`clang-format --version | grep -Po '(?<=\s)\d+(?=\.\d+\.\d+\s)'`
+
+if [ "$VERSION" -ge "$REQUIRED_VERSION" ]; then
     CLANG_FORMAT=clang-format
 elif command -v clang-format-$REQUIRED_VERSION > /dev/null; then
     CLANG_FORMAT=clang-format-$REQUIRED_VERSION
