@@ -30,13 +30,6 @@
 #include <stdlib.h>
 #include <getopt.h>
 
-#ifndef bool
-typedef int bool;
-	#define true 1
-	#define false 0
-#endif
-
-
 int parse_int(char* s, uint32_t* const value)
 {
 	uint_fast8_t base = 10;
