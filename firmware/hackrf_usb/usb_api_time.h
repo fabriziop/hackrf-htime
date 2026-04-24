@@ -67,4 +67,12 @@ usb_request_status_t usb_vendor_request_time_set_mcu_clk_sync(
 	usb_endpoint_t* const endpoint,
 	const usb_transfer_stage_t stage);
 
+usb_request_status_t usb_vendor_request_time_set_trig_hold_enable_next_pps(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage);
+
+usb_request_status_t usb_vendor_request_time_set_pps_out_enable_next_pps(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage);
+
 #endif // __USB_API_TIME_H__

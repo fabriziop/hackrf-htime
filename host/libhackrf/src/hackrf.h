@@ -2395,6 +2395,12 @@ extern ADDAPI int ADDCALL hackrf_set_clkin_ctrl(
 extern ADDAPI int ADDCALL hackrf_set_narrowband_filter(
 	hackrf_device* device,
 	const uint8_t value);
+extern ADDAPI int ADDCALL hackrf_time_set_trig_hold_enable_next_pps(
+	hackrf_device* device,
+	const uint8_t value);
+extern ADDAPI int ADDCALL hackrf_time_set_pps_out_enable_next_pps(
+	hackrf_device* device,
+	const uint8_t value);
 
 /**
  * Program the selected FPGA bitstream in HackRF Pro.

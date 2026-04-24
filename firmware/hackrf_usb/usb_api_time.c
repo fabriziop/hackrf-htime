@@ -48,6 +48,8 @@ uint32_t one_pps_divisor;
 uint32_t current_divisor;
 uint32_t new_trig_delay;
 uint32_t current_trig_delay;
+uint8_t trig_hold_enable;
+uint8_t pps_out_enable;
 
 static void si5351c_set_freq(
 	si5351c_driver_t* const drv,
@@ -79,6 +81,7 @@ void time_timer_init(void)
 	TIMER3_MCR = TIMER_MCR_MR0R | TIMER_MCR_MR0I;
 
 	/* 1pps leading edge: at next R0 match, set to 1 the external output. */
+	pps_out_enable = 1;
 	TIMER3_EMR = (TIMER_EMR_EMC_SET << TIMER_EMR_EMC0_SHIFT);
 
 	/* set proper divisor (1Hz) to match R0 */
@@ -87,6 +90,7 @@ void time_timer_init(void)
 
 	/* sampling trigger leading edge: at next R1 match, set to 1 the
 	 * external output. */
+	trig_hold_enable = 0;
 	TIMER3_EMR |= (TIMER_EMR_EMC_SET << TIMER_EMR_EMC1_SHIFT);
 
 	/* set init trigger delay to match R1 */
@@ -143,7 +147,11 @@ void timer3_isr(void)
 
 		/* trigger trailing edge: at next R1 match, clear the external output. */
 		TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC1_SHIFT);
-		TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC1_SHIFT);
+		if (trig_hold_enable) {
+			TIMER3_EMR |= (TIMER_EMR_EMC_NOTHING << TIMER_EMR_EMC1_SHIFT);
+		} else {
+			TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC1_SHIFT);
+		}
 
 		/* do not reset counter at next R0 match: count must continue
 		 * for one second period. */
@@ -174,7 +182,11 @@ void timer3_isr(void)
 		/* 1pps leading edge: at next R0 match (start of second), set to 1
 		 * the external output. */
 		TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC0_SHIFT);
-		TIMER3_EMR |= (TIMER_EMR_EMC_SET << TIMER_EMR_EMC0_SHIFT);
+		if (pps_out_enable) {
+			TIMER3_EMR |= (TIMER_EMR_EMC_SET << TIMER_EMR_EMC0_SHIFT);
+		} else {
+			TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC0_SHIFT);
+		}
 
 		/* if requested, update new trig delay. */
 		if (new_trig_delay) {
@@ -441,6 +453,30 @@ usb_request_status_t usb_vendor_request_time_set_mcu_clk_sync(
 			}
 		}
 #endif
+		usb_transfer_schedule_ack(endpoint->in);
+	}
+
+	return USB_REQUEST_STATUS_OK;
+}
+
+usb_request_status_t usb_vendor_request_time_set_trig_hold_enable_next_pps(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage)
+{
+	if (stage == USB_TRANSFER_STAGE_SETUP) {
+		trig_hold_enable = endpoint->setup.value > 0;
+		usb_transfer_schedule_ack(endpoint->in);
+	}
+
+	return USB_REQUEST_STATUS_OK;
+}
+
+usb_request_status_t usb_vendor_request_time_set_pps_out_enable_next_pps(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage)
+{
+	if (stage == USB_TRANSFER_STAGE_SETUP) {
+		pps_out_enable = endpoint->setup.value > 0;
 		usb_transfer_schedule_ack(endpoint->in);
 	}
 

@@ -132,6 +132,8 @@ typedef enum {
 	HACKRF_VENDOR_REQUEST_TIME_SET_TICKS_NOW = 70,
 	HACKRF_VENDOR_REQUEST_TIME_SET_CLK_FREQ = 71,
 	HACKRF_VENDOR_REQUEST_TIME_SET_MCU_CLK_SYNC = 72,
+	HACKRF_VENDOR_REQUEST_TIME_SET_TRIG_HOLD_ENABLE = 73,
+	HACKRF_VENDOR_REQUEST_TIME_SET_PPS_OUT_ENABLE = 74,
 } hackrf_vendor_request;
 
 #define USB_CONFIG_STANDARD 0x1
@@ -3669,6 +3671,56 @@ int ADDCALL hackrf_time_set_mcu_clk_sync(
 		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
 			LIBUSB_RECIPIENT_DEVICE,
 		HACKRF_VENDOR_REQUEST_TIME_SET_MCU_CLK_SYNC,
+		value,
+		0,
+		NULL,
+		0,
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result != 0) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_set_trig_hold_enable_next_pps(
+	hackrf_device* device,
+	const uint8_t value)
+{
+	USB_API_REQUIRED(device, 0x0203);
+
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_SET_TRIG_HOLD_ENABLE,
+		value,
+		0,
+		NULL,
+		0,
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result != 0) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_set_pps_out_enable_next_pps(
+	hackrf_device* device,
+	const uint8_t value)
+{
+	USB_API_REQUIRED(device, 0x0203);
+
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_SET_PPS_OUT_ENABLE,
 		value,
 		0,
 		NULL,
