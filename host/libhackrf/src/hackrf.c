@@ -134,6 +134,7 @@ typedef enum {
 	HACKRF_VENDOR_REQUEST_TIME_SET_MCU_CLK_SYNC = 72,
 	HACKRF_VENDOR_REQUEST_TIME_SET_TRIG_HOLD_ENABLE = 73,
 	HACKRF_VENDOR_REQUEST_TIME_SET_PPS_OUT_ENABLE = 74,
+	HACKRF_VENDOR_REQUEST_TIME_GET_PPS_IN_ACTIVE = 75,
 } hackrf_vendor_request;
 
 #define USB_CONFIG_STANDARD 0x1
@@ -3732,6 +3733,32 @@ int ADDCALL hackrf_time_set_pps_out_enable_next_pps(
 		return HACKRF_ERROR_LIBUSB;
 	}
 
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_get_pps_in_active(hackrf_device* device, uint8_t* active)
+{
+	USB_API_REQUIRED(device, 0x0203);
+
+	int result;
+	uint8_t value = 0;
+	result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_GET_PPS_IN_ACTIVE,
+		0,
+		0,
+		&value,
+		sizeof(value),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(value)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	*active = value;
 	return HACKRF_SUCCESS;
 }
 

@@ -50,6 +50,10 @@ uint32_t new_trig_delay;
 uint32_t current_trig_delay;
 uint8_t trig_hold_enable;
 uint8_t pps_out_enable;
+uint32_t pps_in_phase;
+uint32_t pps_period_count;
+uint32_t last_pps_in_period;
+uint8_t pps_in_active;
 
 static void si5351c_set_freq(
 	si5351c_driver_t* const drv,
@@ -79,6 +83,8 @@ void time_timer_init(void)
 
 	/* reset counter and do pps interrupt when match register 0 (R0) */
 	TIMER3_MCR = TIMER_MCR_MR0R | TIMER_MCR_MR0I;
+	/* PPS input capture on CAP0 rising edge with interrupt. */
+	TIMER3_CCR = TIMER_CCR_CAP0RE | TIMER_CCR_CAP0I;
 
 	/* 1pps leading edge: at next R0 match, set to 1 the external output. */
 	pps_out_enable = 1;
@@ -106,6 +112,9 @@ void time_timer_init(void)
 	one_pps_divisor = 0;
 	new_seconds = 0;
 	new_trig_delay = 0;
+	pps_period_count = 0;
+	last_pps_in_period = 0;
+	pps_in_active = 0;
 
 	/* enable 1pps interrupt */
 	nvic_enable_irq(NVIC_TIMER3_IRQ);
@@ -117,6 +126,31 @@ void time_timer_init(void)
 
 void timer3_isr(void)
 {
+	/* Process input PPS phase measure only on CAP0 interrupt. */
+	if (TIMER3_IR & TIMER_IR_CR0INT) {
+		pps_in_phase = TIMER3_CR0;
+
+		/*
+		 * Small phases can be too short for ISR turnaround; shift by one full
+		 * current period so the one-shot divisor remains valid.
+		 */
+		if (pps_in_phase < (2 * PPS1_WIDTH)) {
+			pps_in_phase += current_divisor;
+		}
+
+		/* Align next PPS period with captured external PPS phase. */
+		one_pps_divisor = pps_in_phase;
+		last_pps_in_period = pps_period_count;
+		pps_in_active = 1;
+
+		/* clear pending capture-0 interrupt */
+		TIMER3_IR |= TIMER_IR_CR0INT;
+	}
+
+	/* Process PPS state machine only on MR0 interrupt. */
+	if (!(TIMER3_IR & TIMER_IR_MR0INT)) {
+		return;
+	}
 
 	/* clear pending interrupt */
 	TIMER3_IR |= TIMER_IR_MR0INT;
@@ -124,6 +158,11 @@ void timer3_isr(void)
 	/* if start of 1pps pulse: 1pps is set (leading edge) and match
 	 * R0 is set to count until to next 1pps trailing edge.  */
 	if (TIMER3_MR0 != PPS1_WIDTH) {
+		pps_period_count++;
+
+		if (pps_in_active && ((pps_period_count - last_pps_in_period) > 2)) {
+			pps_in_active = 0;
+		}
 
 		/* second counter */
 		seconds++;
@@ -478,6 +517,26 @@ usb_request_status_t usb_vendor_request_time_set_pps_out_enable_next_pps(
 	if (stage == USB_TRANSFER_STAGE_SETUP) {
 		pps_out_enable = endpoint->setup.value > 0;
 		usb_transfer_schedule_ack(endpoint->in);
+	}
+
+	return USB_REQUEST_STATUS_OK;
+}
+
+usb_request_status_t usb_vendor_request_time_get_pps_in_active(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage)
+{
+	uint8_t active;
+
+	if (stage == USB_TRANSFER_STAGE_SETUP) {
+		active = pps_in_active;
+		usb_transfer_schedule_block(
+			endpoint->in,
+			(uint8_t*) &active,
+			sizeof(active),
+			NULL,
+			NULL);
+		usb_transfer_schedule_ack(endpoint->out);
 	}
 
 	return USB_REQUEST_STATUS_OK;
