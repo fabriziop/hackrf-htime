@@ -176,7 +176,8 @@ void timer3_isr(void)
 		/* set R0 match value to keep 1pps high for the given time */
 		TIMER3_MR0 = PPS1_WIDTH;
 
-		/* 1pps trailing edge: at next R0 match, clear the external output. */
+		/* 1pps trailing edge: at next R0 match, clear the external
+		 * output. */
 		TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC0_SHIFT);
 		TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC0_SHIFT);
 
@@ -184,7 +185,8 @@ void timer3_isr(void)
 		 * pulse */
 		TIMER3_MR1 = PPS1_WIDTH;
 
-		/* trigger trailing edge: at next R1 match, clear the external output. */
+		/* trigger trailing edge: at next R1 match, clear the external
+		 * output. */
 		TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC1_SHIFT);
 		if (trig_hold_enable) {
 			TIMER3_EMR |= (TIMER_EMR_EMC_NOTHING << TIMER_EMR_EMC1_SHIFT);
