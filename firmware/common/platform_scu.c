@@ -452,7 +452,17 @@ const platform_scu_t* platform_scu(void)
 
 	scu.PINMUX_ISP = (P2_7);  /* GPIO0[7] */
 
-	scu.PINMUX_GP_CLKIN = (P4_7);
+	/* GP_CLKIN pin routing differs on HackRF One r9. */
+#ifdef IS_H1_R9
+	if (IS_H1_R9) {
+		scu.PINMUX_GP_CLKIN = (P4_7);
+	}
+#endif
+#ifdef IS_NOT_H1_R9
+	if (IS_NOT_H1_R9) {
+		scu.PINMUX_GP_CLKIN = (PF_4);
+	}
+#endif
 
 	_platform_scu = &scu;
 
