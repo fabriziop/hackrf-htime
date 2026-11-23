@@ -2,6 +2,7 @@
  * Copyright 2012-2026 Great Scott Gadgets <info@greatscottgadgets.com>
  * Copyright 2012 Jared Boone
  * Copyright 2013 Benjamin Vernoux
+ * Copyright 2025 Fabrizio Pollastri <mxgbot@gmail.com>
  *
  * This file is part of HackRF.
  *
@@ -26,6 +27,7 @@
 #include <string.h>
 
 #include <libopencm3/cm3/nvic.h>
+#include <libopencm3/lpc43xx/cgu.h>
 #include <libopencm3/lpc43xx/ipc.h>
 
 #include <clock_gen.h>
@@ -490,7 +492,7 @@ int main(void)
 		clock_gen_init();
 	}
 #endif
-	cpu_clock_init();
+	cpu_clock_init(CGU_SRC_XTAL, 17);
 
 	/* Clock speed has changed, adjust I2C clock */
 	i2c_bus_start(&i2c0, &i2c_config_fast_clock);

@@ -21,11 +21,13 @@
 
 #pragma once
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void cpu_clock_init(void);
+void cpu_clock_init(uint8_t clock_source, uint8_t msel);
 
 // Current clock speed in MHz, updated on clock changes.
 extern unsigned int cpu_clock_mhz;
