@@ -81,6 +81,7 @@
 #include "usb_api_selftest.h"
 #include "usb_api_spiflash.h"
 #include "usb_api_sweep.h"
+#include "usb_api_time.h"
 #include "usb_api_transceiver.h"
 #include "usb_api_ui.h"
 #include "usb_descriptor.h"
@@ -606,6 +607,9 @@ int main(void)
 		clkin_detect_init();
 		clkin_detect_init();
 	}
+
+	/* start time timer */
+	time_timer_init();
 
 	while (true) {
 		transceiver_request_t request;
