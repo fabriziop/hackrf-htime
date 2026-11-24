@@ -122,6 +122,8 @@ typedef enum {
 	HACKRF_VENDOR_REQUEST_RADIO_READ_REG = 60,
 	HACKRF_VENDOR_REQUEST_GET_BUFFER_SIZE = 61,
 	HACKRF_VENDOR_REQUEST_READ_TEMPERATURE = 62,
+	HACKRF_VENDOR_REQUEST_TIME_SET_DIVISOR_NEXT_PPS = 63,
+	HACKRF_VENDOR_REQUEST_TIME_SET_DIVISOR_ONE_PPS = 64,
 } hackrf_vendor_request;
 
 #define USB_CONFIG_STANDARD 0x1
@@ -3411,6 +3413,58 @@ int ADDCALL hackrf_set_user_bias_t_opts(
 	} else {
 		return HACKRF_SUCCESS;
 	}
+}
+
+int ADDCALL hackrf_time_set_divisor_next_pps(
+	hackrf_device* device,
+	const uint32_t divisor)
+{
+	USB_API_REQUIRED(device, 0x0109);
+
+	const uint32_t divisor_le = TO_LE(divisor);
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_SET_DIVISOR_NEXT_PPS,
+		0,
+		0,
+		(uint8_t*) &divisor_le,
+		sizeof(divisor_le),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(divisor_le)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	return HACKRF_SUCCESS;
+}
+
+int ADDCALL hackrf_time_set_divisor_one_pps(
+	hackrf_device* device,
+	const uint32_t divisor)
+{
+	USB_API_REQUIRED(device, 0x0109);
+
+	const uint32_t divisor_le = TO_LE(divisor);
+	int result = libusb_control_transfer(
+		device->usb_device,
+		LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR |
+			LIBUSB_RECIPIENT_DEVICE,
+		HACKRF_VENDOR_REQUEST_TIME_SET_DIVISOR_ONE_PPS,
+		0,
+		0,
+		(uint8_t*) &divisor_le,
+		sizeof(divisor_le),
+		DEFAULT_REQUEST_TIMEOUT);
+
+	if (result < (int) sizeof(divisor_le)) {
+		last_libusb_error = result;
+		return HACKRF_ERROR_LIBUSB;
+	}
+
+	return HACKRF_SUCCESS;
 }
 
 int ADDCALL hackrf_set_p1_ctrl(hackrf_device* device, const enum p1_ctrl_signal signal)

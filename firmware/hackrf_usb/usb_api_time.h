@@ -22,6 +22,17 @@
 #ifndef __USB_API_TIME_H__
 #define __USB_API_TIME_H__
 
+#include <usb_request.h>
+#include <usb_type.h>
+
 void time_timer_init(void);
+
+usb_request_status_t usb_vendor_request_time_set_divisor_next_pps(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage);
+
+usb_request_status_t usb_vendor_request_time_set_divisor_one_pps(
+	usb_endpoint_t* const endpoint,
+	const usb_transfer_stage_t stage);
 
 #endif // __USB_API_TIME_H__

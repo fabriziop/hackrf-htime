@@ -2328,6 +2328,14 @@ extern ADDAPI int ADDCALL hackrf_set_user_bias_t_opts(
 	hackrf_device* device,
 	hackrf_bias_t_user_settting_req* req);
 
+extern ADDAPI int ADDCALL hackrf_time_set_divisor_next_pps(
+	hackrf_device* device,
+	uint32_t divisor);
+
+extern ADDAPI int ADDCALL hackrf_time_set_divisor_one_pps(
+	hackrf_device* device,
+	uint32_t divisor);
+
 /**
  * Select signal for HackRF Pro SMA connector P1.
  */
