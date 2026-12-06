@@ -33,6 +33,12 @@
 #include <libopencm3/lpc43xx/m4/nvic.h>
 #include <libopencm3/lpc43xx/timer.h>
 
+#ifdef IS_HACKRF_ONE
+	#include <libopencm3/lpc43xx/scu.h>
+	#include <platform_scu.h>
+	#include <portapack.h>
+#endif
+
 #include <usb_queue.h>
 
 #include "usb_api_time.h"
@@ -126,6 +132,18 @@ void time_timer_init(void)
 	/* start counting */
 	timer_reset(TIMER3);
 	timer_enable_counter(TIMER3);
+
+#ifdef IS_HACKRF_ONE
+	/* PortaPack detection has run before time_timer_init(). */
+	if (IS_HACKRF_ONE && !portapack_present()) {
+		const platform_scu_t* scu = platform_scu();
+		const uint16_t timer_pin_config = SCU_GPIO_PDN | SCU_CONF_FUNCTION6;
+
+		scu_pinmux(scu->PINMUX_PP_IO_STBX, timer_pin_config); /* P2_0: PPS in, CAP0 */
+		scu_pinmux(scu->PINMUX_PP_LCD_TE, timer_pin_config); /* P2_3: PPS out, MAT0 */
+		scu_pinmux(scu->PINMUX_PP_LCD_RDX, timer_pin_config); /* P2_4: trigger out, MAT1 */
+	}
+#endif
 }
 
 void timer3_isr(void)
