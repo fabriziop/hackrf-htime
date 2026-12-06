@@ -40,6 +40,8 @@
 #define PPS1_CLK_INIT_DIVISOR (204000000 - 1)
 #define PPS1_WIDTH (4000) /* 20 us 1pps pulse width @200 MHz cpu clock. */
 #define TRIG_INIT_DELAY (40000000) /* 200 ms trigger delay @200 MHz cpu clock. */
+#define TRIG_DELAY_DISABLE (0xFFFFFFFF)
+#define TRIG_HOLD_INVALID (0xFF)
 
 int64_t seconds;
 int64_t new_seconds;
@@ -48,7 +50,8 @@ uint32_t one_pps_divisor;
 uint32_t current_divisor;
 uint32_t new_trig_delay;
 uint32_t current_trig_delay;
-uint8_t trig_hold_enable;
+uint8_t new_trig_hold_enable;
+uint8_t current_trig_hold_enable;
 uint8_t pps_out_enable;
 uint32_t pps_in_phase;
 uint32_t pps_period_count;
@@ -82,7 +85,7 @@ void time_timer_init(void)
 	timer_set_mode(TIMER3, TIMER_CTCR_MODE_TIMER);
 
 	/* reset counter and do pps interrupt when match register 0 (R0) */
-	TIMER3_MCR = TIMER_MCR_MR0R | TIMER_MCR_MR0I;
+	TIMER3_MCR = TIMER_MCR_MR0R | TIMER_MCR_MR0I | TIMER_MCR_MR1I;
 	/* PPS input capture on CAP0 rising edge with interrupt. */
 	TIMER3_CCR = TIMER_CCR_CAP0RE | TIMER_CCR_CAP0I;
 
@@ -96,12 +99,11 @@ void time_timer_init(void)
 
 	/* sampling trigger leading edge: at next R1 match, set to 1 the
 	 * external output. */
-	trig_hold_enable = 0;
 	TIMER3_EMR |= (TIMER_EMR_EMC_SET << TIMER_EMR_EMC1_SHIFT);
 
 	/* set init trigger delay to match R1 */
-	TIMER3_MR1 = TRIG_INIT_DELAY;
-	current_trig_delay = TRIG_INIT_DELAY;
+	TIMER3_MR1 = TRIG_DELAY_DISABLE;
+	current_trig_delay = TRIG_DELAY_DISABLE;
 
 	/* prevent TIMER3_MR3 from interfering with SCT */
 	CREG_CREG6 |= CREG_CREG6_CTOUTCTRL;
@@ -112,6 +114,8 @@ void time_timer_init(void)
 	one_pps_divisor = 0;
 	new_seconds = 0;
 	new_trig_delay = 0;
+	new_trig_hold_enable = TRIG_HOLD_INVALID;
+	current_trig_hold_enable = 0;
 	pps_period_count = 0;
 	last_pps_in_period = 0;
 	pps_in_active = 0;
@@ -126,6 +130,31 @@ void time_timer_init(void)
 
 void timer3_isr(void)
 {
+	/* Process trigger state machine on MR1 interrupt. */
+	if (TIMER3_IR & TIMER_IR_MR1INT) {
+		uint32_t emc1_mode = (TIMER3_EMR >> TIMER_EMR_EMC1_SHIFT) & 0x3;
+
+		/* Only act after a leading-edge match (EMC1 was SET). */
+		if (emc1_mode == TIMER_EMR_EMC_SET) {
+			/* No interrupt at trailing edge, managed by PPS interrupt. */
+			TIMER3_MCR &= ~TIMER_MCR_MR1I;
+
+			if (!current_trig_hold_enable) {
+				/* Trigger trailing edge at PPS leading edge. */
+				TIMER3_MR1 = TIMER3_MR0;
+				TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC1_SHIFT);
+				TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC1_SHIFT);
+			} else {
+				/* Hold active: suppress trailing edge action. */
+				TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC1_SHIFT);
+				TIMER3_EMR |= (TIMER_EMR_EMC_NOTHING << TIMER_EMR_EMC1_SHIFT);
+			}
+		}
+
+		/* Clear pending match-1 interrupt. */
+		TIMER3_IR |= TIMER_IR_MR1INT;
+	}
+
 	/* Process input PPS phase measure only on CAP0 interrupt. */
 	if (TIMER3_IR & TIMER_IR_CR0INT) {
 		pps_in_phase = TIMER3_CR0;
@@ -148,105 +177,78 @@ void timer3_isr(void)
 	}
 
 	/* Process PPS state machine only on MR0 interrupt. */
-	if (!(TIMER3_IR & TIMER_IR_MR0INT)) {
-		return;
-	}
+	if (TIMER3_IR & TIMER_IR_MR0INT) {
+		/* if start of PPS pulse: PPS is set (leading edge) and match
+		 * R0 is set to count until to next PPS trailing edge. */
+		if (TIMER3_MR0 != PPS1_WIDTH) {
+			pps_period_count++;
 
-	/* clear pending interrupt */
-	TIMER3_IR |= TIMER_IR_MR0INT;
+			if (pps_in_active && ((pps_period_count - last_pps_in_period) > 2)) {
+				pps_in_active = 0;
+			}
 
-	/* if start of 1pps pulse: 1pps is set (leading edge) and match
-	 * R0 is set to count until to next 1pps trailing edge.  */
-	if (TIMER3_MR0 != PPS1_WIDTH) {
-		pps_period_count++;
+			/* second counter */
+			seconds++;
 
-		if (pps_in_active && ((pps_period_count - last_pps_in_period) > 2)) {
-			pps_in_active = 0;
-		}
+			/* if requested, set new current divisor. */
+			if (new_divisor) {
+				current_divisor = new_divisor;
+				new_divisor = 0;
+			}
 
-		/* second counter */
-		seconds++;
+			/* if requested, update seconds in sync with the new second. */
+			if (new_seconds) {
+				seconds = new_seconds;
+				new_seconds = 0;
+			}
 
-		/* if requested, update seconds in sync with the new second. */
-		if (new_seconds) {
-			seconds = new_seconds;
-			new_seconds = 0;
-		}
+			/* if requested, update new trig delay. */
+			if (new_trig_delay) {
+				current_trig_delay = new_trig_delay;
+				new_trig_delay = 0;
+			}
 
-		/* set R0 match value to keep 1pps high for the given time */
-		TIMER3_MR0 = PPS1_WIDTH;
+			/* sample trigger hold at PPS boundary. */
+			if (new_trig_hold_enable != TRIG_HOLD_INVALID) {
+				current_trig_hold_enable = new_trig_hold_enable;
+				new_trig_hold_enable = TRIG_HOLD_INVALID;
+			}
 
-		/* 1pps trailing edge: at next R0 match, clear the external
-		 * output. */
-		TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC0_SHIFT);
-		TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC0_SHIFT);
+			/* Prepare trigger leading edge if enabled and hold is off. */
+			if ((current_trig_delay != TRIG_DELAY_DISABLE) &&
+			    !current_trig_hold_enable) {
+				TIMER3_MR1 = current_trig_delay;
+				TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC1_SHIFT);
+				TIMER3_EMR |= (TIMER_EMR_EMC_SET << TIMER_EMR_EMC1_SHIFT);
+				TIMER3_MCR |= TIMER_MCR_MR1I;
+			}
 
-		/* set R1 match value to keep trigger high until the end of 1pps
-		 * pulse */
-		TIMER3_MR1 = PPS1_WIDTH;
-
-		/* trigger trailing edge: at next R1 match, clear the external
-		 * output. */
-		TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC1_SHIFT);
-		if (trig_hold_enable) {
-			TIMER3_EMR |= (TIMER_EMR_EMC_NOTHING << TIMER_EMR_EMC1_SHIFT);
-		} else {
-			TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC1_SHIFT);
-		}
-
-		/* do not reset counter at next R0 match: count must continue
-		 * for one second period. */
-		TIMER3_MCR &= ~TIMER_MCR_MR0R;
-
-	}
-
-	/* else is the end of 1pps pulse: match R0 is set to
-	 * count until the next 1pps leading edge. */
-	else {
-
-		/* if requested, set new current divisor. */
-		if (new_divisor) {
-			current_divisor = new_divisor;
-			new_divisor = 0;
-		}
-
-		/* if requested, set one pps divisor for one pps cycle, then restore
-		 * current divisor. */
-		if (one_pps_divisor) {
-			TIMER3_MR0 = one_pps_divisor;
-			one_pps_divisor = 0;
-		}
-		/* otherwise, restore current divisor. */
-		else
-			TIMER3_MR0 = current_divisor;
-
-		/* 1pps leading edge: at next R0 match (start of second), set to 1
-		 * the external output. */
-		TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC0_SHIFT);
-		if (pps_out_enable) {
-			TIMER3_EMR |= (TIMER_EMR_EMC_SET << TIMER_EMR_EMC0_SHIFT);
-		} else {
+			/* set R0 match value to keep PPS high for the given time */
+			TIMER3_MR0 = PPS1_WIDTH;
+			TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC0_SHIFT);
 			TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC0_SHIFT);
+			TIMER3_MCR &= ~TIMER_MCR_MR0R;
+		} else {
+			/* End of PPS pulse. */
+			if (one_pps_divisor) {
+				TIMER3_MR0 = one_pps_divisor;
+				one_pps_divisor = 0;
+			} else {
+				TIMER3_MR0 = current_divisor;
+			}
+
+			TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC0_SHIFT);
+			if (pps_out_enable) {
+				TIMER3_EMR |= (TIMER_EMR_EMC_SET << TIMER_EMR_EMC0_SHIFT);
+			} else {
+				TIMER3_EMR |= (TIMER_EMR_EMC_CLEAR << TIMER_EMR_EMC0_SHIFT);
+			}
+
+			TIMER3_MCR |= TIMER_MCR_MR0R;
 		}
 
-		/* if requested, update new trig delay. */
-		if (new_trig_delay) {
-			current_trig_delay = new_trig_delay;
-			new_trig_delay = 0;
-		}
-
-		/* restore current trig delay */
-		TIMER3_MR1 = current_trig_delay;
-
-		/* trigger leading edge: at next R1 match, set to 1 the external
-		 * output. */
-		TIMER3_EMR &= ~(0x3 << TIMER_EMR_EMC1_SHIFT);
-		TIMER3_EMR |= (TIMER_EMR_EMC_SET << TIMER_EMR_EMC1_SHIFT);
-
-		/* reset counter at next R0 match: start counting for the
-		 * next second period */
-		TIMER3_MCR |= TIMER_MCR_MR0R;
-
+		/* clear pending interrupt */
+		TIMER3_IR |= TIMER_IR_MR0INT;
 	}
 }
 
@@ -505,7 +507,7 @@ usb_request_status_t usb_vendor_request_time_set_trig_hold_enable_next_pps(
 	const usb_transfer_stage_t stage)
 {
 	if (stage == USB_TRANSFER_STAGE_SETUP) {
-		trig_hold_enable = endpoint->setup.value > 0;
+		new_trig_hold_enable = endpoint->setup.value > 0;
 		usb_transfer_schedule_ack(endpoint->in);
 	}
 
