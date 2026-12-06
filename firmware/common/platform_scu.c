@@ -460,7 +460,11 @@ const platform_scu_t* platform_scu(void)
 #endif
 #ifdef IS_NOT_H1_R9
 	if (IS_NOT_H1_R9) {
-		scu.PINMUX_GP_CLKIN = (PF_4);
+#ifdef IS_NOT_PRALINE
+		if (IS_NOT_PRALINE) {
+			scu.PINMUX_GP_CLKIN = (PF_4);
+		}
+#endif
 	}
 #endif
 
