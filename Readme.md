@@ -7,6 +7,22 @@ capability to perform timed commands and a precise phase synchronization
 of internal clocks (sampling, MCU, output) for the best timing performance.
 HTime is developed by Fabrizio Pollastri.
 
+The `htime2` branch ports HTime to the Great Scott Gadgets codebase that supports
+both HackRF One and HackRF Pro. The original `htime` branch remains available for
+the pre-Pro HackRF One codebase.
+
+| Great Scott Gadgets codebase | HTime branch | HackRF One R9 | HackRF One R10 | HackRF Pro |
+| --- | --- | --- | --- | --- |
+| Pre-Pro HackRF One codebase, through R10 | `htime` | HTime clock path documented | Firmware recognizes R10. HTime testing is unconfirmed. | Not Supported |
+| Newer codebase with HackRF One and HackRF Pro support | `htime2` | HTime tested | HTime tested | Supported. HTime Untested. |
+
+Great Scott Gadgets added R9 support in v2023.01.1, documented R10 in v2024.02.1,
+and introduced HackRF Pro support in v2026.01.1.
+[Upstream release notes for R9](https://github.com/greatscottgadgets/hackrf/releases/tag/v2023.01.1),
+[R10](https://github.com/greatscottgadgets/hackrf/releases/tag/v2024.02.1), and
+[Pro](https://github.com/greatscottgadgets/hackrf/releases/tag/v2026.01.1)
+(checked 7 December 2026).
+
 ## Features
 
 * Unix-like time scale, with a resolution of 5 ns
