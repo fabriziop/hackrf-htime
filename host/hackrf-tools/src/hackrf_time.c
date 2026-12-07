@@ -64,7 +64,7 @@ int parse_double(char* s, double* const double_value)
 	char* s_end;
 
 	s_end = s + strlen(s);
-	*double_value = strtof(s, &s_end);
+	*double_value = strtod(s, &s_end);
 	if ((s != s_end) && (*s_end == 0)) {
 		return HACKRF_SUCCESS;
 	} else {
