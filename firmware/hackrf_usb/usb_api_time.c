@@ -48,6 +48,7 @@
 #define TRIG_INIT_DELAY (40000000) /* 200 ms trigger delay @200 MHz cpu clock. */
 #define TRIG_DELAY_DISABLE (0xFFFFFFFF)
 #define TRIG_HOLD_INVALID (0xFF)
+#define HTIME_MS_DENOMINATOR ((1u << 20) - 1)
 
 int64_t seconds;
 int64_t new_seconds;
@@ -64,22 +65,22 @@ uint32_t pps_period_count;
 uint32_t last_pps_in_period;
 uint8_t pps_in_active;
 
-static void si5351c_set_freq(
+static void htime_set_multisynth(
 	si5351c_driver_t* const drv,
 	uint8_t msn,
-	double vco,
-	double freq,
+	uint32_t divisor_numerator,
 	uint8_t rdiv)
 {
-	double intpart;
-	double fracpart = modf(vco / freq, &intpart);
-	uint32_t c = 1024 * 1024 - 1;
-	uint32_t b = (uint32_t) llround(fracpart * c);
-	uint32_t p1 = (uint32_t) (128 * intpart + floor(128.0 * b / c) - 512);
-	uint32_t p2 = (uint32_t) (128 * b - c * floor(128.0 * b / c));
-	uint32_t p3 = c;
+	const uint32_t c = HTIME_MS_DENOMINATOR;
+	const uint32_t whole = divisor_numerator / c;
+	const uint32_t fraction = 128 * (divisor_numerator % c);
+	const uint32_t p1 = 128 * whole + fraction / c - 512;
+	const uint32_t p2 = fraction % c;
 
-	si5351c_configure_multisynth(drv, msn, p1, p2, p3, rdiv);
+	if (drv->clk[msn].mode != SI5351C_MODE_FRAC) {
+		si5351c_set_int_mode(drv, msn, 0);
+	}
+	si5351c_configure_multisynth(drv, msn, p1, p2, c, rdiv);
 }
 
 void time_timer_init(void)
@@ -472,21 +473,26 @@ usb_request_status_t usb_vendor_request_time_set_clk_freq(
 	}
 
 	if (stage == USB_TRANSFER_STAGE_DATA) {
+		/* Round the 2x sample-clock divider once. On r9 the MCU uses
+		 * twice that divider, so rounding cannot cause relative drift.
+		 */
+		uint32_t sample_divisor =
+			(uint32_t) llround((400e6 / freq) * HTIME_MS_DENOMINATOR);
 #ifdef IS_H1_R9
 		if (IS_H1_R9) {
 			if (alternate) {
-				si5351c_set_freq(&si5351c, 1, 800e6, freq * 2, 0);
-				si5351c_set_freq(&si5351c, 2, 800e6, freq, 0);
+				htime_set_multisynth(&si5351c, 1, sample_divisor, SI5351C_DIV_1);
+				htime_set_multisynth(&si5351c, 2, 2 * sample_divisor, SI5351C_DIV_1);
 			} else {
-				si5351c_set_freq(&si5351c, 2, 800e6, freq, 0);
-				si5351c_set_freq(&si5351c, 1, 800e6, freq * 2, 0);
+				htime_set_multisynth(&si5351c, 2, 2 * sample_divisor, SI5351C_DIV_1);
+				htime_set_multisynth(&si5351c, 1, sample_divisor, SI5351C_DIV_1);
 			}
 			alternate = !alternate;
 		}
 #endif
 #ifdef IS_NOT_H1_R9
 		if (IS_NOT_H1_R9) {
-			si5351c_set_freq(&si5351c, 0, 800e6, freq * 2, 1);
+			htime_set_multisynth(&si5351c, 0, sample_divisor, SI5351C_DIV_2);
 		}
 #endif
 		usb_transfer_schedule_ack(endpoint->in);
@@ -500,17 +506,15 @@ usb_request_status_t usb_vendor_request_time_set_mcu_clk_sync(
 	const usb_transfer_stage_t stage)
 {
 	if (stage == USB_TRANSFER_STAGE_SETUP) {
-#ifdef IS_NOT_PRALINE
-		if (IS_NOT_PRALINE) {
+#ifdef IS_HACKRF_ONE
+		if (IS_HACKRF_ONE) {
 			if (endpoint->setup.value) {
 				activate_best_clock_source();
-				si5351c_mcu_clkin_enable(&si5351c, true);
 				si5351c_mcu_clk_sync(&si5351c, true);
 				cpu_clock_init(CGU_SRC_GP_CLKIN, 20);
 			} else {
 				cpu_clock_init(CGU_SRC_XTAL, 17);
 				si5351c_mcu_clk_sync(&si5351c, false);
-				si5351c_mcu_clkin_enable(&si5351c, false);
 			}
 		}
 #endif

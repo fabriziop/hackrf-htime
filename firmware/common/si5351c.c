@@ -46,6 +46,7 @@ si5351c_driver_t si5351c = {
 };
 
 static bool mcu_clk_sync = false;
+static bool clkout_requested = false;
 
 /* write to single register */
 void si5351c_write_single(si5351c_driver_t* const drv, uint8_t reg, uint8_t val)
@@ -289,6 +290,9 @@ void si5351c_set_int_mode(
 	const uint_fast8_t ms_number,
 	const uint_fast8_t on)
 {
+	if (ms_number < 6) {
+		drv->clk[ms_number].mode = on ? SI5351C_MODE_INT : SI5351C_MODE_FRAC;
+	}
 	set_MS_INT(drv, ms_number, on);
 	si5351c_regs_commit(drv);
 }
@@ -336,35 +340,29 @@ bool si5351c_clkin_signal_valid(si5351c_driver_t* const drv)
 	}
 }
 
+static void si5351c_configure_clkout_ms(si5351c_driver_t* const drv, bool synchronized)
+{
+	const uint8_t id = drv->clkout_id;
+	drv->clk[id].source = synchronized ? SI5351C_SRC_MULTISYNTH_0_4 :
+					    SI5351C_SRC_MULTISYNTH_SELF;
+	si5351c_configure_multisynth(drv,
+				   id,
+				   80 * 128 - 512,
+				   0,
+				   1,
+				   synchronized ? SI5351C_DIV_2 : SI5351C_DIV_1);
+}
+
 static void si5351c_clkout_ms_enable(si5351c_driver_t* const drv, bool enable)
 {
 	drv->clk[drv->clkout_id].output_enable = enable;
 	drv->clk[drv->clkout_id].power_down = !enable;
-
-	/* Configure clock to 10MHz */
-	si5351c_configure_multisynth(drv, drv->clkout_id, 80 * 128 - 512, 0, 1, 0);
-
 	si5351c_configure_clock_control(drv);
 	si5351c_enable_clock_outputs(drv);
 }
 
-static void si5351c_configure_mcu_clkin_ms(
-	si5351c_driver_t* const drv,
-	bool synchronized)
+static void si5351c_configure_mcu_clkin_ms(si5351c_driver_t* const drv)
 {
-	if (synchronized) {
-		drv->clk[drv->mcu_clkin_id].mode = SI5351C_MODE_INT;
-		drv->clk[drv->mcu_clkin_id].source = SI5351C_SRC_MULTISYNTH_0_4;
-		si5351c_configure_multisynth(
-			drv,
-			drv->mcu_clkin_id,
-			80 * 128 - 512,
-			0,
-			0,
-			1);
-		return;
-	}
-
 	drv->clk[drv->mcu_clkin_id].source = SI5351C_SRC_MULTISYNTH_SELF;
 	if (drv->mcu_clkin_id >= 6) {
 		// MCU_CLKIN on CLK6 or CLK7, integer only MS.
@@ -401,7 +399,8 @@ void si5351c_clkout_enable(si5351c_driver_t* const drv, bool enable)
 #ifdef IS_NOT_H1_R9
 	if (IS_NOT_H1_R9) {
 		/* We have a dedicated CLKOUT multisynth. */
-		si5351c_clkout_ms_enable(drv, enable);
+		clkout_requested = enable;
+		si5351c_clkout_ms_enable(drv, enable || mcu_clk_sync);
 	}
 #endif
 }
@@ -425,13 +424,7 @@ void si5351c_mcu_clkin_enable(si5351c_driver_t* const drv, bool enable)
 	if (IS_NOT_H1_R9) {
 		drv->clk[drv->mcu_clkin_id].output_enable = enable;
 		drv->clk[drv->mcu_clkin_id].power_down = !enable;
-		bool sync = false;
-#ifdef IS_NOT_PRALINE
-		if (IS_NOT_PRALINE) {
-			sync = mcu_clk_sync;
-		}
-#endif
-		si5351c_configure_mcu_clkin_ms(drv, sync);
+		si5351c_configure_mcu_clkin_ms(drv);
 
 		si5351c_configure_clock_control(drv);
 		si5351c_enable_clock_outputs(drv);
@@ -441,19 +434,20 @@ void si5351c_mcu_clkin_enable(si5351c_driver_t* const drv, bool enable)
 
 void si5351c_mcu_clk_sync(si5351c_driver_t* const drv, bool enable)
 {
-#if defined(IS_NOT_H1_R9) && defined(IS_NOT_PRALINE)
-	if (IS_NOT_H1_R9 && IS_NOT_PRALINE) {
-		mcu_clk_sync = enable;
-		if (drv->clk[drv->mcu_clkin_id].output_enable) {
-			si5351c_configure_mcu_clkin_ms(drv, mcu_clk_sync);
-			si5351c_configure_clock_control(drv);
-			si5351c_enable_clock_outputs(drv);
+#if defined(IS_HACKRF_ONE) && defined(IS_NOT_H1_R9)
+	if (IS_HACKRF_ONE && IS_NOT_H1_R9) {
+		/* GP_CLKIN is jumpered to CLKOUT. Feed it from MS0 at half
+		 * the MS0 rate so it follows the ADC clock.
+		 */
+		if (mcu_clk_sync != enable) {
+			mcu_clk_sync = enable;
+			si5351c_configure_clkout_ms(drv, enable);
+			si5351c_clkout_ms_enable(drv, enable || clkout_requested);
 		}
 		return;
 	}
 #endif
-	(void) drv;
-	(void) enable;
+	si5351c_mcu_clkin_enable(drv, enable);
 }
 
 void si5351c_init(si5351c_driver_t* const drv)
@@ -680,6 +674,11 @@ void si5351c_init(si5351c_driver_t* const drv)
 		drv->clk[drv->mcu_clkin_id].pll = SI5351C_PLL_B;
 	}
 #endif
+
+	/* Program the nominal divider once. Output gating must preserve tuning. */
+	clkout_requested = false;
+	mcu_clk_sync = false;
+	si5351c_configure_clkout_ms(drv, false);
 }
 
 /*
